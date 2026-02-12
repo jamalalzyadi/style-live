@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Style Live Pro | منصة البث الاحترافية</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore-compat.js"></script>
+    
+    <script src="https://www.youtube.com/iframe_api"></script>
+
+    <style>
+        body, html { margin: 0; padding: 0; background: #000; height: 100%; overflow: hidden; font-family: 'Arial', sans-serif; }
+        
+        /* حاوية المشغل */
+        #player-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+
+        /* الطبقة العلوية لاسم البرنامج */
+        .program-tag {
+            position: absolute; top: 30px; right: 30px; background: rgba(204, 0, 0, 0.9);
+            color: white; padding: 10px 25px; border-radius: 4px; font-size: 20px; font-weight: bold;
+            z-index: 100; border-right: 6px solid #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        /* شريط الأخبار السفلي */
+        .ticker-bar {
+            position: absolute; bottom: 0; width: 100%; height: 60px;
+            background: #CC0000; color: white; display: flex; align-items: center;
+            overflow: hidden; z-index: 100; border-top: 2px solid #fff;
+        }
+
+        .ticker-text {
+            white-space: nowrap; display: inline-block; font-size: 24px; font-weight: bold;
+            padding-right: 100%; animation: scroll-ticker 25s linear infinite;
+        }
+
+        @keyframes scroll-ticker {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+
+        /* زر البدء الإلزامي لتجاوز حظر المتصفح */
+        #overlay {
+            position: absolute; width: 100%; height: 100%; background: rgba(0,0,0,0.85);
+            z-index: 200; display: flex; align-items: center; justify-content: center;
+            color: white; cursor: pointer; text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="overlay" onclick="startSystem()">
+    <div>
+        <h1 style="font-size: 50px;">Style Live</h1>
+        <p style="font-size: 20px;">انقر هنا لتفعيل البث المباشر</p>
+    </div>
+</div>
+
+<div class="program-tag" id="prog-name">جاري الربط...</div>
+<div id="player-container"><div id="player"></div></div>
+<div class="ticker-bar">
+    <div id="ticker-content" class="ticker-text">... جاري الاتصال بالسحابة ...</div>
+</div>
+
+<script>
+    // إعدادات Firebase الخاصة بك
+    const firebaseConfig = {
+        apiKey: "AIzaSyDUbfA3IxVn-OFkX50rn-HhGNvoVa_7BCw",
+        authDomain: "style-live.firebaseapp.com",
+        projectId: "style-live",
+        storageBucket: "style-live.firebasestorage.app",
+        messagingSenderId: "512108138960",
+        appId: "1:512108138960:web:5ab5979d33236adfa5e9d5"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    var player;
+    var currentVideoId = "";
+    var isApiReady = false;
+
+    // دالة يتم استدعاؤها تلقائياً عند تحميل مكتبة YouTube API
+    function onYouTubeIframeAPIReady() {
+        isApiReady = true;
+        console.log("YouTube API Ready");
+    }
+
+    function startSystem() {
+        document.getElementById('overlay').style.display = 'none';
+        
+        // جلب البيانات الأولية من Firestore لتهيئة المشغل
+        db.collection("channels").doc("jamal_live").get().then((doc) => {
+            if (doc.exists) {
+                const data = doc.data();
+                currentVideoId = extractID(data.youtube_id || "jNQXAC9IVRw");
+                
+                player = new YT.Player('player', {
+                    height: '100%',
+                    width: '100%',
+                    videoId: currentVideoId,
+                    playerVars: {
+                        'autoplay': 1,
+                        'mute': 1,
+                        'controls': 0,
+                        'rel': 0,
+                        'showinfo': 0,
+                        'modestbranding': 1
+                    },
+                    events: {
+                        'onReady': onPlayerReady
+                    }
+                });
+            }
+        });
+    }
+
+    function onPlayerReady(event) {
+        event.target.playVideo();
+        // البدء بمراقبة التحديثات اللحظية بعد جاهزية المشغل
+        listenForUpdates();
+    }
+
+    function listenForUpdates() {
+        db.collection("channels").doc("jamal_live").onSnapshot((doc) => {
+            if (doc.exists) {
+                const data = doc.data();
+                
+                // تحديث النصوص
+                document.getElementById('ticker-content').innerText = data.ticker_text || "";
+                document.getElementById('prog-name').innerText = data.current_program || "بث مباشر";
+
+                // تحديث الفيديو إذا تغير
+                const newId = extractID(data.youtube_id);
+                if (newId && newId !== currentVideoId) {
+                    currentVideoId = newId;
+                    player.loadVideoById(newId);
+                }
+            }
+        });
+    }
+
+    function extractID(url) {
+        const regExp = /^.*((youtu.be\/)|(v\/)|(\/u\/\w\/)|(embed\/)|(watch\?))\??v?=?([^#&?]*).*/;
+        const match = url.match(regExp);
+        return (match && match[7].length == 11) ? match[7] : url;
+    }
+</script>
+</body>
+</html>
